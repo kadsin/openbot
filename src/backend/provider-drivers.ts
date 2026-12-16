@@ -134,6 +134,7 @@ import {
   readOpenCodeStoredKey,
 } from "./opencode-usage";
 import { openCodeWindowsShellEnv } from "./opencode-windows-shell";
+import { openCodeClientDataHome } from "./opencode-data-home";
 import { openRouterServiceTiers } from "./openrouter-service-tiers";
 import { PiAgentClient } from "./pi-client";
 import {
@@ -200,6 +201,8 @@ interface ProviderAccountCodeCommand extends Omit<ProviderCliCommand, "argv"> {
   readonly argv: AcpArgv;
   readonly pipedInput?: true;
 }
+
+let openCodeClientSequence = 0;
 
 const CLI_LOGIN_TIMEOUT_MS = 10 * 60_000;
 const CODEX_KEY_CHECK_TIMEOUT_MS = 15_000;
@@ -1036,8 +1039,12 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       fallback: modelsAfterOpenCodeDiscoveryFailure,
     },
     resolveCli: resolveOpencodeCli,
-    createClient: (cli, timeout, context, confinement) =>
-      new AcpAgentClient(cli, timeout, {
+    createClient: (cli, timeout, context, confinement) => {
+      const dataHome = openCodeClientDataHome(
+        context.providerStateDirectory ?? join(tmpdir(), "openbot-provider-state"),
+        `opencode-${++openCodeClientSequence}`,
+      );
+      return new AcpAgentClient(cli, timeout, {
         launchProcess: context.launchProcess,
         promptSuggestions: context.promptSuggestions,
         provider: "opencode",
@@ -1057,6 +1064,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
             openCodeUserConfigHasMediaSetup(processEnv, media.paysForMedia) ||
             Effect.runSync(hasOpenCodeMediaSignIn(processEnv, media));
           return {
+            ...dataHome,
             ...agentEnvironment,
             ...opencodeEnv(cli),
             ...openCodeWindowsShellEnv({ ...process.env, ...cliPathEnvironment(cli), ...agentEnvironment }),
@@ -1123,7 +1131,8 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         steer: steerAcpSession,
         steers: acpSessionSteers,
         history: context.history?.("opencode"),
-      }),
+      });
+    },
     createProfileClient: (cli, timeout, context) =>
       new AcpAgentClient(cli, timeout, {
         launchProcess: context.launchProcess,
