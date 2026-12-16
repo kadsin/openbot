@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { sourceText } from "@openbot/i18n/source";
 import { workspaceTemporaryPaths } from "./agent/workspace-sandbox";
+import { openCodeDataDirectory } from "./opencode-paths";
 import { isPathInside } from "./path-containment";
 
 export interface ProcessConfinement {
@@ -78,9 +79,7 @@ export function openCodeStatePaths(env: NodeJS.ProcessEnv = process.env, home = 
 
 const OPENCODE_CONFINED_CACHE = join(tmpdir(), "openbot-confined-cache");
 
-export function openCodeDataDirectory(env: NodeJS.ProcessEnv = process.env, home = homedir()): string {
-  return join(env.XDG_DATA_HOME?.trim() || join(home, ".local/share"), "opencode");
-}
+export { openCodeDataDirectory } from "./opencode-paths";
 
 export function antigravityStatePaths(env: NodeJS.ProcessEnv = process.env, home = homedir()): ProviderStatePaths {
   const geminiHome = env.GEMINI_HOME?.trim() || join(home, ".gemini");

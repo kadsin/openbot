@@ -135,10 +135,11 @@ import {
 } from "./opencode-usage";
 import { openCodeWindowsShellEnv } from "./opencode-windows-shell";
 import {
-  mergeOpenCodeClientEnv,
-  openCodeClientConfinementEnv,
-  openCodeClientDataHome,
-} from "./opencode-data-home";
+  copyOpenCodeDatabase,
+  mergeOpenCodeClientDbEnv,
+  openCodeClientConfinementPaths,
+  privateOpenCodeDatabase,
+} from "./opencode-client-db";
 import { openRouterServiceTiers } from "./openrouter-service-tiers";
 import { PiAgentClient } from "./pi-client";
 import {
@@ -1044,9 +1045,10 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     },
     resolveCli: resolveOpencodeCli,
     createClient: (cli, timeout, context, confinement) => {
-      const dataHome = openCodeClientDataHome(
+      const database = privateOpenCodeDatabase(
         context.providerStateDirectory ?? join(tmpdir(), "openbot-provider-state"),
         `opencode-${++openCodeClientSequence}`,
+        { ...process.env, ...context.agentEnvironment?.() },
       );
       return new AcpAgentClient(cli, timeout, {
         launchProcess: context.launchProcess,
@@ -1060,7 +1062,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         ...(confinement
           ? {
               confine: (target) => {
-                const paths = openCodeStatePaths(openCodeClientConfinementEnv(dataHome));
+                const paths = openCodeClientConfinementPaths(database, openCodeStatePaths());
                 for (const path of paths.writable) mkdirSync(path, { recursive: true, mode: 0o700 });
                 return confineSpawnTarget(target, confinement, paths);
               },
@@ -1075,7 +1077,8 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
             hasCustomProviderMediaKey(openCodeEndpoints(context)(), media.paysForMedia) ||
             openCodeUserConfigHasMediaSetup(processEnv, media.paysForMedia) ||
             Effect.runSync(hasOpenCodeMediaSignIn(processEnv, media));
-          return mergeOpenCodeClientEnv(dataHome, [
+          copyOpenCodeDatabase(database);
+          return mergeOpenCodeClientDbEnv(database, [
             agentEnvironment,
             opencodeEnv(cli),
             openCodeWindowsShellEnv({ ...process.env, ...cliPathEnvironment(cli), ...agentEnvironment }),
