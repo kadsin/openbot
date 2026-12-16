@@ -134,7 +134,11 @@ import {
   readOpenCodeStoredKey,
 } from "./opencode-usage";
 import { openCodeWindowsShellEnv } from "./opencode-windows-shell";
-import { openCodeClientDataHome } from "./opencode-data-home";
+import {
+  mergeOpenCodeClientEnv,
+  openCodeClientConfinementEnv,
+  openCodeClientDataHome,
+} from "./opencode-data-home";
 import { openRouterServiceTiers } from "./openrouter-service-tiers";
 import { PiAgentClient } from "./pi-client";
 import {
@@ -1053,7 +1057,15 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         env: {},
         encodesModelIds: "afterProvider",
         redactValues: openCodeEndpointSecrets(context),
-        ...(confinement ? { confine: (target) => confineSpawnTarget(target, confinement, openCodeStatePaths()) } : {}),
+        ...(confinement
+          ? {
+              confine: (target) => {
+                const paths = openCodeStatePaths(openCodeClientConfinementEnv(dataHome));
+                for (const path of paths.writable) mkdirSync(path, { recursive: true, mode: 0o700 });
+                return confineSpawnTarget(target, confinement, paths);
+              },
+            }
+          : {}),
         extraEnv: () => {
           const agentEnvironment = context.agentEnvironment?.();
           const keyEnv = clearedInheritedOpenCodeKeyEnv(context.apiKey("opencode"));
@@ -1063,25 +1075,24 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
             hasCustomProviderMediaKey(openCodeEndpoints(context)(), media.paysForMedia) ||
             openCodeUserConfigHasMediaSetup(processEnv, media.paysForMedia) ||
             Effect.runSync(hasOpenCodeMediaSignIn(processEnv, media));
-          return {
-            ...dataHome,
-            ...agentEnvironment,
-            ...opencodeEnv(cli),
-            ...openCodeWindowsShellEnv({ ...process.env, ...cliPathEnvironment(cli), ...agentEnvironment }),
-            ...openCodeAgentDefaultsEnv(
+          return mergeOpenCodeClientEnv(dataHome, [
+            agentEnvironment,
+            opencodeEnv(cli),
+            openCodeWindowsShellEnv({ ...process.env, ...cliPathEnvironment(cli), ...agentEnvironment }),
+            openCodeAgentDefaultsEnv(
               context.providerStateDirectory,
               { ...process.env, ...agentEnvironment },
               cli.version,
               confinement ? "confined" : "provider-asks",
             ),
-            ...openCodeConfigEnv(
+            openCodeConfigEnv(
               openCodeAgentConfig(mediaSignIn, openCodeUserExperimental(processEnv)),
               openCodeEndpoints(context),
               context.apiKey("opencode"),
             ),
-            ...keyEnv,
-            ...(confinement ? OPENCODE_CONFINED_ENV : {}),
-          };
+            keyEnv,
+            ...(confinement ? [OPENCODE_CONFINED_ENV] : []),
+          ]);
         },
         signInMessage: openCodeSignInMessage(openCodeEndpoints(context)().length),
         modelName: (id, name) => openCodeModelName(id, name, openCodeEndpoints(context)),
